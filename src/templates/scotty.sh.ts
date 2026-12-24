@@ -35,7 +35,8 @@ restartServer() {
 
 # @notify slack url=$SLACK_WEBHOOK channel="#deployments" message="Deployed $branch to $env"
 
-# @hook error() {
+# @error
+revert() {
   echo "Deployment failed! Reverting..."
   # custom local bash logic here
 }

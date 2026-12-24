@@ -36,6 +36,32 @@ success() {
 }
 `;
     const config = parseBashContent(content, "test.sh");
-    expect(config.hooks.success?.script).toContain('echo "done"');
+    expect(config.hooks.find((hook) => hook.kind === "success")?.script).toContain('echo "done"');
+  });
+});
+
+describe("Scotty hook syntax", () => {
+  it("reads every hook type, repeats included, and keeps them out of the preamble", () => {
+    const kinds = ["before", "after", "success", "error", "finished", "after"];
+    const content = kinds
+      .map((kind, i) => `# @${kind}\nhook${i}() {\n  echo ${i}\n}`)
+      .join("\n");
+
+    const config = parseBashContent(`APP=1\n${content}`, "scotty.sh");
+
+    expect(config.hooks).toEqual(kinds.map((kind, i) => ({ kind, script: `echo ${i}` })));
+    expect(config.localPreamble).toBe("APP=1");
+  });
+});
+
+describe("one-line functions", () => {
+  it("does not swallow the task that follows", () => {
+    const config = parseBashContent(
+      "# @task on:web\none() { echo ONE; }\n# @task on:web\ntwo() {\n  echo TWO\n}",
+      "scotty.sh"
+    );
+
+    expect(config.tasks.one?.script).toBe("echo ONE;");
+    expect(config.tasks.two?.script).toBe("echo TWO");
   });
 });

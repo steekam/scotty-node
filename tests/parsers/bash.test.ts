@@ -21,7 +21,7 @@ describe("parseBashContent", () => {
     expect(config.tasks.pullCode?.confirm).toBe("Deploy to $env?");
     expect(config.tasks.pullCode?.script).toContain("git pull");
     expect(config.tasks.installDeps?.parallel).toBe(true);
-    expect(config.hooks.success?.script).toContain('echo "ok"');
+    expect(config.hooks.find((hook) => hook.kind === "success")?.script).toContain('echo "ok"');
     expect(config.notifications[0]?.channel).toBe("slack");
     expect(config.notifications[0]?.params.message).toContain("$env");
   });

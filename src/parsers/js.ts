@@ -9,7 +9,13 @@ import type {
   TaskConfig,
 } from "../types/configState.js";
 
-const HOOK_KINDS = new Set<string>(["before", "after", "success", "error"]);
+const HOOK_KINDS = new Set<string>([
+  "before",
+  "after",
+  "success",
+  "error",
+  "finished",
+]);
 
 export async function parseJsConfig(configPath: string): Promise<ConfigState> {
   const mod = await import(pathToFileURL(configPath).href);
@@ -58,11 +64,11 @@ export function normalizeJsConfig(
     }
   }
 
-  const hooks: Record<string, HookConfig> = {};
+  const hooks: HookConfig[] = [];
   if (config.hooks) {
     for (const [name, fn] of Object.entries(config.hooks)) {
       if (!HOOK_KINDS.has(name)) continue;
-      hooks[name] = { kind: name as HookKind, fn };
+      hooks.push({ kind: name as HookKind, fn });
     }
   }
 

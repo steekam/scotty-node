@@ -18,7 +18,7 @@ export interface RemoteRunOptions {
 
 export async function runRemoteTask(
   opts: RemoteRunOptions
-): Promise<{ ok: boolean; buffer: LogBuffer }> {
+): Promise<{ exitCode: number; buffer: LogBuffer }> {
   const buffer = new LogBuffer();
   const spinner = p.spinner();
   const hostLabel = `${opts.target.serverKey} (${opts.target.connection})`;
@@ -27,7 +27,7 @@ export async function runRemoteTask(
 
   if (opts.dryRun) {
     spinner.stop(`${opts.label} → ${hostLabel} ${pc.dim("(dry run)")}`);
-    return { ok: true, buffer };
+    return { exitCode: 0, buffer };
   }
 
   const client = opts.createClient();
@@ -40,16 +40,16 @@ export async function runRemoteTask(
 
     if (result.code !== 0) {
       spinner.stop(`${opts.label} → ${hostLabel} ${pc.red("failed")}`);
-      return { ok: false, buffer };
+      return { exitCode: result.code ?? 1, buffer };
     }
 
     spinner.stop(`${opts.label} → ${hostLabel} ${pc.green("done")}`);
-    return { ok: true, buffer };
+    return { exitCode: 0, buffer };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     buffer.appendStderr(message);
     spinner.stop(`${opts.label} → ${hostLabel} ${pc.red("error")}`);
-    return { ok: false, buffer };
+    return { exitCode: 1, buffer };
   } finally {
     await client.dispose();
   }

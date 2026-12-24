@@ -23,9 +23,12 @@ const HOOK_INLINE = /^\s*#\s*@hook\s+(\w+)\s*\(\s*\)\s*\{\s*$/;
 
 const HOOK_ANNOTATION = /^\s*#\s*@hook\s+(\w+)\s*$/;
 
+/** Scotty's own hook syntax: `# @after` on the line above any function. */
+const SCOTTY_HOOK = /^\s*#\s*@(before|after|success|error|finished)\s*$/;
+
 const FUNCTION_DEF = /^\s*(\w+)\s*\(\s*\)\s*\{/;
 
-const BLOCK_ANNOTATION = /^\s*#\s*@(task|hook|macro|servers|option|notify|ssh)\b/;
+const BLOCK_ANNOTATION = /^\s*#\s*@(task|hook|before|after|success|error|finished|macro|servers|option|notify|ssh)\b/;
 
 export function parseBashConfig(configPath: string): ConfigState {
   const content = readFileSync(configPath, "utf8");
@@ -35,7 +38,9 @@ export function parseBashConfig(configPath: string): ConfigState {
 export function parseBashContent(content: string, configPath: string): ConfigState {
   const lines = content.split("\n");
   const firstTaskIdx = lines.findIndex((line) => /^\s*#\s*@task\b/.test(line));
-  const firstHookIdx = lines.findIndex((line) => /^\s*#\s*@hook\b/.test(line));
+  const firstHookIdx = lines.findIndex(
+    (line) => /^\s*#\s*@hook\b/.test(line) || SCOTTY_HOOK.test(line)
+  );
   const blockIndices = [firstTaskIdx, firstHookIdx].filter((i) => i >= 0);
   const firstBlockIdx =
     blockIndices.length > 0 ? Math.min(...blockIndices) : -1;
@@ -48,7 +53,7 @@ export function parseBashContent(content: string, configPath: string): ConfigSta
   const options: Record<string, string> = {};
   const macros: Record<string, string[]> = {};
   const tasks: Record<string, TaskConfig> = {};
-  const hooks: Record<string, HookConfig> = {};
+  const hooks: HookConfig[] = [];
   const notifications: NotificationConfig[] = [];
   let ssh: SshOpsConfig | undefined;
 
@@ -118,7 +123,21 @@ export function parseBashContent(content: string, configPath: string): ConfigSta
       if (inlineHook) {
         const hookName = inlineHook[1]! as HookKind;
         const { body, endIndex } = extractBracedBlock(lines, i);
-        hooks[hookName] = { kind: hookName, script: body };
+        hooks.push({ kind: hookName, script: body });
+        i = endIndex + 1;
+        continue;
+      }
+
+      const scottyHook = lines[i]!.match(SCOTTY_HOOK);
+      if (scottyHook) {
+        const fn = findFollowingFunction(lines, i + 1);
+        if (!fn) {
+          throw new Error(
+            `Hook annotation at line ${i + 1} is not followed by a bash function definition`
+          );
+        }
+        const { body, endIndex } = extractBracedBlock(lines, fn.index);
+        hooks.push({ kind: scottyHook[1] as HookKind, script: body });
         i = endIndex + 1;
         continue;
       }
@@ -133,7 +152,7 @@ export function parseBashContent(content: string, configPath: string): ConfigSta
           );
         }
         const { body, endIndex } = extractBracedBlock(lines, fn.index);
-        hooks[hookName] = { kind: hookName, script: body };
+        hooks.push({ kind: hookName, script: body });
         i = endIndex + 1;
         continue;
       }
@@ -245,11 +264,11 @@ function extractBracedBlock(
     if (i === startIndex) {
       const afterBrace = line.replace(/^[^\{]*\{/, "").trimEnd();
       if (afterBrace) bodyLines.push(afterBrace);
-    } else if (depth > 0) {
+    } else {
       bodyLines.push(line);
     }
 
-    if (i > startIndex && depth === 0) {
+    if (depth === 0) {
       const last = bodyLines[bodyLines.length - 1];
       if (last !== undefined) {
         bodyLines[bodyLines.length - 1] = last.replace(/\}\s*$/, "");

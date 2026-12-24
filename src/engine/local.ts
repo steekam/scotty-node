@@ -7,14 +7,7 @@ export async function runLocalPreamble(
 ): Promise<Record<string, string>> {
   if (!preamble.trim()) return {};
 
-  const optionExports = Object.entries(options)
-    .map(
-      ([k, v]) =>
-        `export ${k}="${escapeShell(v)}"; export ${k.toUpperCase()}="${escapeShell(v)}"`
-    )
-    .join("\n");
-
-  const { stdout: beforeOut } = await execa("bash", ["-c", "env"], {
+  const { stdout: beforeOut } = await execa("bash", ["-c", "env -0"], {
     env: { ...process.env },
   });
   const before = parseEnvOutput(beforeOut);
@@ -22,10 +15,11 @@ export async function runLocalPreamble(
   const script = `
 set -e
 set -a
-${optionExports}
+${buildExportPrefix(options, {})}
 ${preamble}
 set +a
-env
+printf '\\0'
+env -0
 `;
 
   const result = await execa("bash", ["-c", script], {
@@ -38,7 +32,8 @@ env
     );
   }
 
-  const after = parseEnvOutput(result.stdout);
+  // Everything before the first NUL is whatever the preamble printed.
+  const after = parseEnvOutput(result.stdout.slice(result.stdout.indexOf("\0") + 1));
   const diff: Record<string, string> = {};
 
   for (const [key, value] of Object.entries(after)) {
@@ -56,9 +51,15 @@ export async function runLocalHook(
   context: Record<string, string>
 ): Promise<void> {
   const exports = buildExportPrefix(options, context);
-  await execa("bash", ["-c", `${exports}\n${script}`], {
+  const result = await execa("bash", ["-c", `${exports}\n${script}`], {
     stdio: "inherit",
+    reject: false,
   });
+
+  // execa's own error message repeats the script, including every exported value.
+  if (result.failed) {
+    throw new Error(`Exited with code ${result.exitCode ?? result.signal}`);
+  }
 }
 
 export function buildExportPrefix(
@@ -71,7 +72,13 @@ export function buildExportPrefix(
     vars[k.toUpperCase()] = v;
   }
   return Object.entries(vars)
-    .map(([k, v]) => `export ${k}="${escapeShell(v)}"`)
+    .map(([k, v]) => {
+      // `set -a` also exports the preamble's helper functions, under these names.
+      const helper = k.match(/^BASH_FUNC_(.+?)(?:%%|\(\))$/);
+      return helper
+        ? `${helper[1]}${v}`
+        : `export ${k.replace(/-/g, "_")}=${quoteShell(v)}`;
+    })
     .join("\n");
 }
 
@@ -86,10 +93,10 @@ export function buildRemoteScript(
 
 function parseEnvOutput(stdout: string): Record<string, string> {
   const env: Record<string, string> = {};
-  for (const line of stdout.split("\n")) {
-    const idx = line.indexOf("=");
+  for (const entry of stdout.split("\0")) {
+    const idx = entry.indexOf("=");
     if (idx === -1) continue;
-    env[line.slice(0, idx)] = line.slice(idx + 1);
+    env[entry.slice(0, idx)] = entry.slice(idx + 1);
   }
   return env;
 }
@@ -98,6 +105,6 @@ function isShellInternal(key: string): boolean {
   return ["_", "PWD", "SHLVL", "OLDPWD"].includes(key);
 }
 
-function escapeShell(value: string): string {
-  return value.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+function quoteShell(value: string): string {
+  return `'${value.replace(/'/g, "'\\''")}'`;
 }

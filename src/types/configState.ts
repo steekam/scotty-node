@@ -19,7 +19,7 @@ export interface ConfigState {
   ) => Promise<Record<string, string>> | Record<string, string>;
   tasks: Record<string, TaskConfig>;
   macros: Record<string, string[]>;
-  hooks: Record<string, HookConfig>;
+  hooks: HookConfig[];
   notifications: NotificationConfig[];
 }
 
@@ -34,7 +34,7 @@ export interface TaskConfig {
   jsDynamic?: import("../types.js").ScottyTask;
 }
 
-export type HookKind = "before" | "after" | "success" | "error";
+export type HookKind = "before" | "after" | "success" | "error" | "finished";
 
 export interface HookConfig {
   kind: HookKind;

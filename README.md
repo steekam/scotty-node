@@ -101,7 +101,8 @@ TIMESTAMP=$(date +%Y%m%d-%H%M%S)
 
 # @notify slack url=$SLACK_WEBHOOK channel="#deployments" message="Deployed $branch to $env"
 
-# @hook error() {
+# @error
+revert() {
   echo "Deployment failed! Reverting..."
   # custom local bash logic here
 }
@@ -187,6 +188,10 @@ pullCode() {
 }
 ```
 
+Option values reach your scripts literally: `$VAR`, backticks, and `$( )` inside a value are not expanded. Hyphens in an option name become underscores (`--my-flag` is `$MY_FLAG`).
+
+Helper functions defined above the first task or hook are available in your tasks and hooks.
+
 ### SSH and operations (`# @ssh`)
 
 Global SSH settings apply to every remote connection:
@@ -209,23 +214,32 @@ Environment overrides: `SCOTTY_SSH_IDENTITY`, `SCOTTY_SSH_JUMP`, `SCOTTY_SSH_TIM
 
 ### Lifecycle Hooks
 
-Hooks allow you to execute logic locally at specific points during the task/macro lifecycle.
+Hooks run locally and follow Scotty's behaviour.
 
-**Supported hooks:** `before`, `after`, `success`, `error`.
+| Hook | Runs | JS/TS arguments |
+|------|------|-----------------|
+| `before` | Before each task | `(options, context, taskName)` |
+| `after` | After each task that succeeds | `(options, context, taskName)` |
+| `error` | After a task fails | `(error, options, context, taskName)` |
+| `success` | Once, when every task succeeded | `(options, context)` |
+| `finished` | Once, at the end of any run that started a task | `(exitCode, options, context)` |
 
-**Bash Syntax:** Define a bash function with the `# @hook` directive.
+A hook that fails prints a warning and does not change the result of the run. Hooks do not run in a dry run.
+
+**Bash syntax:** put the annotation above any function. You can declare a hook type more than once. `# @hook success() {` also works.
 
 ```bash
-# @hook success() {
+# @success
+celebrate() {
   echo "The pipeline completed successfully!"
 }
 ```
 
-**JS/TS Syntax:** Define async functions inside the `hooks` object. You receive `options`, runtime `context` (from the `context` setup function), and `error` on failure hooks.
+**JS/TS syntax:** define functions inside the `hooks` object.
 
 ```javascript
 hooks: {
-  success: async (options, context) => { /* ... */ }
+  finished: async (exitCode, options, context) => { /* ... */ }
 }
 ```
 
@@ -288,7 +302,7 @@ notifications: {
 | `scotty-node doctor` | Parses your configuration file for syntax errors, tests local execution, and verifies setup. |
 | `scotty-node doctor --ssh` | Also attempts SSH connections to every defined server. |
 
-**Run flags:** `--env=value` overrides `@option` defaults. `--dry-run` / `--pretend` runs local preamble and skips SSH and notifications. `--yes` / `-y` skips confirmation prompts (also auto-enabled when `CI=true`).
+**Run flags:** `--env=value` overrides `@option` defaults. `--dry-run` / `--pretend` runs local preamble and skips SSH, hooks, and notifications. `--yes` / `-y` skips confirmation prompts (also auto-enabled when `CI=true`).
 
 ## Why Node.js?
 
