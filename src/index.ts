@@ -10,7 +10,7 @@ export type { ScottyConfig, ScottyTask } from "./types.js";
 const main = defineCommand({
   meta: {
     name: "scotty-node",
-    version: "0.1.1",
+    version: "0.1.2",
     description:
       "A concurrent SSH task runner and deployment tool for Node.js",
   },

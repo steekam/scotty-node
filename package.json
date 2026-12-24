@@ -1,6 +1,6 @@
 {
   "name": "@steekam/scotty-node",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "A beautiful, concurrent SSH task runner and deployment tool.",
   "keywords": [],
   "author": "steekam <waynewanyee@gmail.com>",

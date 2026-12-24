@@ -192,6 +192,16 @@ Option values reach your scripts literally: `$VAR`, backticks, and `$( )` inside
 
 Helper functions defined above the first task or hook are available in your tasks and hooks.
 
+A long macro can list one task per line:
+
+```bash
+# @macro deploy
+#   pullCode
+#   installDeps
+#   restartServer
+# @endmacro
+```
+
 ### SSH and operations (`# @ssh`)
 
 Global SSH settings apply to every remote connection:

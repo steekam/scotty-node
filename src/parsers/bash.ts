@@ -57,7 +57,7 @@ export function parseBashContent(content: string, configPath: string): ConfigSta
   const notifications: NotificationConfig[] = [];
   let ssh: SshOpsConfig | undefined;
 
-  for (const line of lines) {
+  for (const [index, line] of lines.entries()) {
     const match = line.match(ANNOTATION);
     if (!match) continue;
 
@@ -76,9 +76,12 @@ export function parseBashContent(content: string, configPath: string): ConfigSta
         break;
       }
       case "macro": {
-        const parts = value.split(/\s+/).filter(Boolean);
-        const name = parts[0];
-        if (name) macros[name] = parts.slice(1);
+        const [name, ...taskNames] = value.split(/\s+/).filter(Boolean);
+        if (name) {
+          macros[name] = taskNames.length
+            ? taskNames
+            : readMacroBlock(lines, index, name);
+        }
         break;
       }
       case "notify":
@@ -173,6 +176,28 @@ export function parseBashContent(content: string, configPath: string): ConfigSta
     hooks,
     notifications,
   };
+}
+
+/** Task names listed one per comment line, closed by `# @endmacro`. */
+function readMacroBlock(
+  lines: string[],
+  startIndex: number,
+  name: string
+): string[] {
+  const taskNames: string[] = [];
+
+  for (let i = startIndex + 1; i < lines.length; i++) {
+    const line = lines[i]!;
+    if (taskNames.length && /^\s*#\s*@endmacro\s*$/.test(line)) return taskNames;
+
+    const match = line.match(/^\s*#\s+([\w-]+)\s*$/);
+    if (!match) break;
+    taskNames.push(match[1]!);
+  }
+
+  throw new Error(
+    `Macro "${name}" at line ${startIndex + 1} needs task names on the same line, or one per comment line followed by # @endmacro`
+  );
 }
 
 function buildTask(

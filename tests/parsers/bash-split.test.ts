@@ -65,3 +65,22 @@ describe("one-line functions", () => {
     expect(config.tasks.two?.script).toBe("echo TWO");
   });
 });
+
+describe("multi-line macros", () => {
+  it("reads one task per line up to @endmacro", () => {
+    const config = parseBashContent(
+      "# @macro deploy\n#   pullCode\n#   installDeps\n# @endmacro",
+      "scotty.sh"
+    );
+
+    expect(config.macros.deploy).toEqual(["pullCode", "installDeps"]);
+  });
+
+  it.each([
+    "# @macro deploy",
+    "# @macro deploy\n# @endmacro",
+    "# @macro deploy\n#   pullCode\n",
+  ])("rejects %j instead of running nothing", (content) => {
+    expect(() => parseBashContent(content, "scotty.sh")).toThrow('Macro "deploy" at line 1');
+  });
+});
